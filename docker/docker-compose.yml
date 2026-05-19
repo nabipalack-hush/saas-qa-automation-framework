@@ -1,0 +1,49 @@
+version: '3.8'
+
+# Run the full test suite in an isolated, reproducible container environment.
+# Usage: docker-compose up --abort-on-container-exit
+
+services:
+  selenium-hub:
+    image: selenium/hub:4.18.1
+    ports:
+      - "4442:4442"
+      - "4443:4443"
+      - "4444:4444"
+
+  chrome-node:
+    image: selenium/node-chrome:4.18.1
+    shm_size: 2gb
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+      - SE_NODE_MAX_SESSIONS=4
+    scale: 2  # 2 Chrome nodes for parallel execution
+
+  firefox-node:
+    image: selenium/node-firefox:4.18.1
+    shm_size: 2gb
+    depends_on:
+      - selenium-hub
+    environment:
+      - SE_EVENT_BUS_HOST=selenium-hub
+      - SE_EVENT_BUS_PUBLISH_PORT=4442
+      - SE_EVENT_BUS_SUBSCRIBE_PORT=4443
+
+  test-runner:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    depends_on:
+      - chrome-node
+      - firefox-node
+    environment:
+      - SELENIUM_REMOTE_URL=http://selenium-hub:4444/wd/hub
+      - env=qa
+      - headless=true
+    volumes:
+      - ../target:/app/target
+    command: mvn clean test -Dsuite=testng-parallel.xml
